@@ -1,0 +1,7 @@
+<svg width="120" height="120" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="60" cy="60" r="56" fill="#2E1E0B" stroke="#C69C53" stroke-width="4"/>
+  <text x="50%" y="55%" dominant-baseline="middle" text-anchor="middle"
+        font-family="Tahoma, sans-serif" font-size="28" fill="#F4E4CC">
+    شاپ
+  </text>
+</svg>
