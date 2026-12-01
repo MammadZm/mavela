@@ -38,9 +38,11 @@ async def set_card_destination(
     return destination
 
 
+# عمداً عمومی است: مشتری باید شماره کارت مقصد را پیش از ثبت رسید ببیند.
+# فقط کارت‌های فعال و فقط فیلدهای CardDestinationRead برمی‌گردند. احراز هویت اضافه نکنید.
 @router.get("/card/destinations", response_model=list[CardDestinationRead])
 async def list_card_destinations(db: AsyncSession = Depends(get_db)):
-    """لیست کارت‌های مقصد فعال برای نمایش به کاربر هنگام پرداخت."""
+    """لیست کارت‌های مقصد فعال برای نمایش به کاربر هنگام پرداخت (عمومی، عمدی)."""
     result = await db.execute(select(CardPaymentDestination).where(CardPaymentDestination.is_active == True))  # noqa: E712
     return result.scalars().all()
 
@@ -122,7 +124,7 @@ async def initiate_online_payment(
     if order is None:
         raise HTTPException(status_code=404, detail="سفارش یافت نشد")
 
-    gateway = get_payment_gateway()
+    gateway = get_payment_gateway()  # در production فعلاً 503
     gateway_result = await gateway.initiate_payment(order.id, float(order.total_amount))
 
     online_payment = OnlinePayment(
@@ -140,14 +142,28 @@ async def initiate_online_payment(
 async def verify_online_payment(
     payload: OnlinePaymentVerifyRequest,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    """تایید تراکنش آنلاین پس از بازگشت کاربر از درگاه؛ در صورت موفقیت وضعیت سفارش paid می‌شود."""
-    result = await db.execute(select(OnlinePayment).where(OnlinePayment.authority == payload.authority))
-    payment = result.scalar_one_or_none()
+    """تایید تراکنش آنلاین پس از بازگشت کاربر از درگاه؛ فقط مالک سفارش.
+
+    در production تا اتصال درگاه واقعی، get_payment_gateway خطای 503 می‌دهد.
+    """
+    gateway = get_payment_gateway()
+
+    result = await db.execute(
+        select(OnlinePayment)
+        .join(Order, Order.id == OnlinePayment.order_id)
+        .where(OnlinePayment.authority == payload.authority, Order.user_id == current_user.id)
+        .order_by(OnlinePayment.created_at.desc())
+    )
+    payment = result.scalars().first()
     if payment is None:
         raise HTTPException(status_code=404, detail="تراکنش یافت نشد")
 
-    gateway = get_payment_gateway()
+    # تکرار درخواست روی تراکنش پرداخت‌شده، چیزی را دوباره تغییر نمی‌دهد
+    if payment.is_paid:
+        return {"status": "success", "ref_id": payment.ref_id}
+
     verify_result = await gateway.verify_payment(payload.authority)
 
     if verify_result["is_paid"]:

@@ -1,21 +1,29 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import admin_users, admin_settings
 
 from app.config import settings
 from app.routers import (
     auth, users, products, categories, purchase_lists,
     cart, discount_codes, payments, notifications, reports,
+    admin_users, admin_settings,
 )
 
-app = FastAPI(title="Shop API", version="0.2.0")
+# در production مستندات خودکار API خاموش است
+_docs_kwargs = (
+    {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    if settings.is_production
+    else {}
+)
 
+app = FastAPI(title="Shop API", version="0.2.0", **_docs_kwargs)
+
+# احراز هویت با هدر Authorization (Bearer) است، نه کوکی؛ پس credentials لازم نیست.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 app.include_router(auth.router)
