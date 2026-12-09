@@ -1,90 +1,31 @@
 'use client';
 
-import React, { useState } from 'react';
-import { api } from '@/lib/api';
+import React, { useEffect, useState } from 'react';
+import { api, errMsg } from '@/lib/api';
 import { useData } from '@/lib/useData';
 import { formatDate } from '@/lib/format';
 import type { User } from '@/lib/types';
-import {
-  Badge, Card, ErrorBox, Loading, PageTitle,
-  btnPrimary, inputCls, tableCls, tdCls, thCls,
-} from '@/components/admin/ui';
+import { Badge, Card, ErrorBox, Loading, PageTitle, btnPrimary, inputCls, tableCls, tdCls, thCls } from '@/components/admin/ui';
+
+type EditForm = { full_name:string; email:string; phone_number:string; province:string; city:string; address:string; postal_code:string; role:'admin'|'customer'; is_active:boolean; password:string };
+const emptyForm: EditForm = {full_name:'',email:'',phone_number:'',province:'',city:'',address:'',postal_code:'',role:'customer',is_active:true,password:''};
 
 export default function AdminUsersPage() {
-  const [input, setInput] = useState('');
-  const [search, setSearch] = useState('');
-
-  const { data, error, loading } = useData<User[]>(
-    () => api<User[]>('/users/', { query: { search } }),
-    [search]
-  );
-
-  return (
-    <div>
-      <PageTitle title="کاربران" subtitle="فهرست فقط‌خواندنی کاربران" />
-
-      <form
-        className="mb-4 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setSearch(input.trim());
-        }}
-      >
-        <input
-          className={inputCls}
-          placeholder="جست‌وجو در نام، ایمیل یا تلفن"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-        />
-        <button type="submit" className={btnPrimary}>جست‌وجو</button>
-      </form>
-
-      <ErrorBox message={error} />
-      {loading ? (
-        <Loading />
-      ) : (
-        <Card>
-          <div className="overflow-x-auto">
-            <table className={tableCls}>
-              <thead>
-                <tr>
-                  <th className={thCls}>نام</th>
-                  <th className={thCls}>ایمیل</th>
-                  <th className={thCls}>تلفن</th>
-                  <th className={thCls}>نقش</th>
-                  <th className={thCls}>وضعیت</th>
-                  <th className={thCls}>تاریخ عضویت</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(data ?? []).map((u) => (
-                  <tr key={u.id}>
-                    <td className={tdCls}>{u.full_name}</td>
-                    <td className={tdCls} dir="ltr">{u.email}</td>
-                    <td className={tdCls} dir="ltr">{u.phone_number ?? '—'}</td>
-                    <td className={tdCls}>
-                      <Badge variant={u.role === 'admin' ? 'primary' : 'neutral'}>
-                        {u.role === 'admin' ? 'مدیر' : 'مشتری'}
-                      </Badge>
-                    </td>
-                    <td className={tdCls}>
-                      <Badge variant={u.is_active ? 'success' : 'danger'}>
-                        {u.is_active ? 'فعال' : 'غیرفعال'}
-                      </Badge>
-                    </td>
-                    <td className={tdCls}>{formatDate(u.created_at)}</td>
-                  </tr>
-                ))}
-                {(data ?? []).length === 0 && (
-                  <tr>
-                    <td className={tdCls} colSpan={6}>کاربری یافت نشد.</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-    </div>
-  );
+  const [input,setInput]=useState(''); const [search,setSearch]=useState('');
+  const [selected,setSelected]=useState<User|null>(null); const [form,setForm]=useState<EditForm>(emptyForm);
+  const [saving,setSaving]=useState(false); const [error,setError]=useState(''); const [success,setSuccess]=useState(''); const [reload,setReload]=useState(0);
+  const {data,error:loadError,loading}=useData<User[]>(()=>api<User[]>('/users/',{query:{search}}),[search,reload]);
+  useEffect(()=>{ if(!selected){setForm(emptyForm);return;} setForm({full_name:selected.full_name,email:selected.email??'',phone_number:selected.phone_number??'',province:selected.province??'',city:selected.city??'',address:selected.address??'',postal_code:selected.postal_code??'',role:selected.role,is_active:selected.is_active,password:''}); },[selected]);
+  const change=(key:keyof EditForm,value:string|boolean)=>setForm(current=>({...current,[key]:value}));
+  const passwordOk=!form.password || (form.password.length>=8 && form.password.length<=72 && /[0-9]/.test(form.password) && /[!@#$%^&*()_+\-=]/.test(form.password));
+  async function save(e:React.FormEvent){e.preventDefault();if(!selected)return;setError('');setSuccess('');if(!passwordOk){setError('رمز جدید باید حداقل ۸ نویسه، یک عدد انگلیسی و یک نماد داشته باشد.');return;}setSaving(true);try{const payload={...form,email:form.email.trim()||null,phone_number:form.phone_number.trim()||null,password:form.password||null};const updated=await api<User>(`/users/${selected.id}`,{method:'PATCH',body:payload});setSelected(updated);setSuccess('اطلاعات کاربر با موفقیت ذخیره شد.');setReload(v=>v+1);}catch(e){setError(errMsg(e));}finally{setSaving(false);}}
+  return <div><PageTitle title="مدیریت کاربران و مدیران" subtitle="مشاهده و ویرایش پروفایل، نقش، وضعیت حساب و رمز عبور" />
+  <form className="mb-4 flex gap-2" onSubmit={e=>{e.preventDefault();setSearch(input.trim());}}><input className={inputCls} placeholder="جست‌وجو در نام، ایمیل یا تلفن" value={input} onChange={e=>setInput(e.target.value)}/><button type="submit" className={btnPrimary}>جست‌وجو</button></form>
+  <ErrorBox message={loadError}/>{loading?<Loading/>:<Card><div className="overflow-x-auto"><table className={tableCls}><thead><tr><th className={thCls}>نام</th><th className={thCls}>ایمیل</th><th className={thCls}>تلفن</th><th className={thCls}>نقش</th><th className={thCls}>وضعیت</th><th className={thCls}>عضویت</th><th className={thCls}>عملیات</th></tr></thead><tbody>{(data??[]).map(u=><tr key={u.id}><td className={tdCls}>{u.full_name}</td><td className={tdCls} dir="ltr">{u.email??'—'}</td><td className={tdCls} dir="ltr">{u.phone_number??'—'}</td><td className={tdCls}><Badge variant={u.role==='admin'?'primary':'neutral'}>{u.role==='admin'?'مدیر':'مشتری'}</Badge></td><td className={tdCls}><Badge variant={u.is_active?'success':'danger'}>{u.is_active?'فعال':'غیرفعال'}</Badge></td><td className={tdCls}>{formatDate(u.created_at)}</td><td className={tdCls}><button type="button" onClick={()=>{setSelected(u);setError('');setSuccess('');}} className="rounded-lg border border-brand-sand px-3 py-1.5 text-xs font-semibold">ویرایش</button></td></tr>)}{(data??[]).length===0&&<tr><td className={tdCls} colSpan={7}>کاربری یافت نشد.</td></tr>}</tbody></table></div></Card>}
+  {selected&&<div className="mt-6"><Card><div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">ویرایش: {selected.full_name}</h2><button type="button" onClick={()=>setSelected(null)} className="text-sm text-brand-bronze">بستن</button></div><form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
+  {([['full_name','نام کامل'],['email','ایمیل'],['phone_number','شماره موبایل'],['province','استان'],['city','شهر'],['postal_code','کد پستی'],['address','نشانی کامل']] as const).map(([key,label])=><label key={key} className={`text-sm font-semibold ${key==='address'?'sm:col-span-2':''}`}>{label}<input className={`${inputCls} mt-1`} value={form[key]} onChange={e=>change(key,e.target.value)} required={key==='full_name'} /></label>)}
+  <label className="text-sm font-semibold">نقش<select className={`${inputCls} mt-1`} value={form.role} onChange={e=>change('role',e.target.value)}><option value="customer">مشتری</option><option value="admin">مدیر</option></select></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_active} onChange={e=>change('is_active',e.target.checked)}/> حساب فعال باشد</label>
+  <label className="sm:col-span-2 text-sm font-semibold">رمز عبور جدید (برای عدم تغییر خالی بگذارید)<input type="password" autoComplete="new-password" className={`${inputCls} mt-1`} value={form.password} onChange={e=>change('password',e.target.value)}/><span className="mt-1 block text-xs font-normal text-brand-deep">حداقل ۸ نویسه، شامل یک عدد انگلیسی و یک نماد</span><ul className="mt-2 space-y-1 text-xs">{[{t:'حداقل ۸ نویسه',ok:form.password.length>=8},{t:'یک عدد انگلیسی',ok:/[0-9]/.test(form.password)},{t:'یک نماد',ok:/[!@#$%^&*()_+\-=]/.test(form.password)}].map(x=><li key={x.t} className={x.ok?'text-emerald-700':'text-brand-deep'}>{x.ok?'✓':'○'} {x.t}</li>)}</ul></label>
+  {error&&<p role="alert" className="sm:col-span-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}{success&&<p role="status" className="sm:col-span-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{success}</p>}<div className="sm:col-span-2"><button disabled={saving||!passwordOk} className={btnPrimary}>{saving?'در حال ذخیره...':'ذخیره تغییرات'}</button></div></form></Card></div>}
+  </div>;
 }

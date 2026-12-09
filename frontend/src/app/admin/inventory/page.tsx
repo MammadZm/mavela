@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import { useData } from '@/lib/useData';
 import { useAction } from '@/lib/useAction';
 import { formatDate, formatNumber, parseNumber } from '@/lib/format';
-import type { Product, PurchaseItem, PurchaseStatus } from '@/lib/types';
+import type { Product, ProductVariant, PurchaseItem, PurchaseStatus } from '@/lib/types';
 import { Modal } from '@/components/admin/Modal';
 import {
   Badge, Card, ErrorBox, Loading, PageTitle,
@@ -28,6 +28,7 @@ const STATUS_VARIANT: Record<PurchaseStatus, 'neutral' | 'primary' | 'success' |
 
 interface Form {
   product_id: string;
+  variant_id: string;
   requested_quantity: string;
   supplier_name: string;
   supplier_contact: string;
@@ -36,6 +37,7 @@ interface Form {
 
 const emptyForm: Form = {
   product_id: '',
+  variant_id: '',
   requested_quantity: '',
   supplier_name: '',
   supplier_contact: '',
@@ -48,7 +50,7 @@ export default function AdminInventoryPage() {
       api<Product[]>('/products/low-stock'),
       api<Product[]>('/products/out-of-stock'),
       api<PurchaseItem[]>('/purchase-lists/'),
-      api<Product[]>('/products/'),
+      api<Product[]>('/products/admin-list'),
     ]);
     return { low, out, purchases, products };
   });
@@ -57,15 +59,44 @@ export default function AdminInventoryPage() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<Form>(emptyForm);
   const [formError, setFormError] = useState<string | null>(null);
+  const [variants, setVariants] = useState<ProductVariant[]>([]);
+  const [variantsLoading, setVariantsLoading] = useState(false);
 
   const products = data?.products ?? [];
   const productName = (id: string) => products.find((p) => p.id === id)?.title ?? id;
 
-  const openNew = (productId = '') => {
+  const openNew = async (productId = '') => {
     setForm({ ...emptyForm, product_id: productId });
+    setVariants([]);
     setFormError(null);
+    if (productId) {
+      setVariantsLoading(true);
+      try {
+        const rows = await api<ProductVariant[]>(`/products/${encodeURIComponent(productId)}/variants/all`);
+        setVariants(rows.filter((variant) => variant.is_active));
+      } catch (error) {
+        setFormError(error instanceof Error ? error.message : 'دریافت رنگ‌ها ناموفق بود');
+      } finally {
+        setVariantsLoading(false);
+      }
+    }
     action.setError(null);
     setOpen(true);
+  };
+
+  const selectInventoryProduct = async (productId: string) => {
+    setForm((current) => ({ ...current, product_id: productId, variant_id: '' }));
+    setVariants([]);
+    if (!productId) return;
+    setVariantsLoading(true);
+    try {
+      const rows = await api<ProductVariant[]>(`/products/${encodeURIComponent(productId)}/variants/all`);
+      setVariants(rows.filter((variant) => variant.is_active));
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'دریافت رنگ‌ها ناموفق بود');
+    } finally {
+      setVariantsLoading(false);
+    }
   };
 
   const close = () => {
@@ -78,6 +109,8 @@ export default function AdminInventoryPage() {
     e.preventDefault();
     const qty = parseNumber(form.requested_quantity);
     if (!form.product_id) return setFormError('محصول را انتخاب کنید');
+    const selectedProduct = products.find((product) => product.id === form.product_id);
+    if (selectedProduct?.variant_count && !form.variant_id) return setFormError('برای این محصول باید یک رنگ فعال انتخاب کنید');
     if (qty === null || qty <= 0 || !Number.isInteger(qty)) {
       return setFormError('تعداد باید عدد صحیح و بزرگ‌تر از صفر باشد');
     }
@@ -85,6 +118,7 @@ export default function AdminInventoryPage() {
 
     const body = {
       product_id: form.product_id,
+      variant_id: form.variant_id || null,
       requested_quantity: qty,
       supplier_name: form.supplier_name.trim() || null,
       supplier_contact: form.supplier_contact.trim() || null,
@@ -104,7 +138,7 @@ export default function AdminInventoryPage() {
     if (status === item.status) return;
     if (status === 'received') {
       const ok = window.confirm(
-        `با تغییر به «دریافت‌شده»، ${formatNumber(item.requested_quantity)} عدد به موجودی «${productName(item.product_id)}» اضافه می‌شود و این کار قابل برگشت نیست. ادامه می‌دهید؟`
+        `با تغییر به «دریافت‌شده»، ${formatNumber(item.requested_quantity)} عدد به موجودی «${productName(item.product_id)}${item.variant_name_snapshot ? ` - ${item.variant_name_snapshot}` : ''}» اضافه می‌شود و این کار قابل برگشت نیست. ادامه می‌دهید؟`
       );
       if (!ok) return;
     }
@@ -129,8 +163,8 @@ export default function AdminInventoryPage() {
         {rows.map((p) => (
           <tr key={p.id}>
             <td className={tdCls}>{p.title}</td>
-            <td className={tdCls}>{formatNumber(p.stock_quantity)}</td>
-            <td className={tdCls}>{formatNumber(p.low_stock_threshold)}</td>
+            <td className={tdCls}>{p.variant_count ? 'موجودی مستقل رنگ‌ها' : formatNumber(p.stock_quantity)}</td>
+            <td className={tdCls}>{p.variant_count ? '—' : formatNumber(p.low_stock_threshold)}</td>
             <td className={tdCls}>
               <button className={btnGhost} onClick={() => openNew(p.id)}>ثبت سفارش خرید</button>
             </td>
@@ -184,7 +218,7 @@ export default function AdminInventoryPage() {
                     const final = item.status === 'received' || item.status === 'cancelled';
                     return (
                       <tr key={item.id}>
-                        <td className={tdCls}>{productName(item.product_id)}</td>
+                        <td className={tdCls}>{productName(item.product_id)}{item.variant_name_snapshot ? ` — ${item.variant_name_snapshot}` : ''}{item.variant_color_number_snapshot ? ` (${item.variant_color_number_snapshot})` : ''}</td>
                         <td className={tdCls}>{formatNumber(item.requested_quantity)}</td>
                         <td className={tdCls}>
                           {item.supplier_name ?? '—'}
@@ -232,16 +266,28 @@ export default function AdminInventoryPage() {
               className={inputCls}
               required
               value={form.product_id}
-              onChange={(e) => setForm((f) => ({ ...f, product_id: e.target.value }))}
+              onChange={(e) => void selectInventoryProduct(e.target.value)}
             >
               <option value="">انتخاب کنید</option>
               {products.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.title} (موجودی: {formatNumber(p.stock_quantity)})
+                  {p.title} ({p.variant_count ? 'موجودی مستقل رنگ‌ها' : `موجودی: ${formatNumber(p.stock_quantity)}`})
                 </option>
               ))}
             </select>
           </div>
+          {variantsLoading ? <p className="text-xs text-slate-500">در حال دریافت رنگ‌ها...</p> : products.find((product) => product.id === form.product_id)?.variant_count ? (
+            variants.length > 0 ? (
+              <div>
+                <label className={labelCls}>رنگ محصول *</label>
+                <select className={inputCls} required value={form.variant_id}
+                  onChange={(e) => setForm((current) => ({ ...current, variant_id: e.target.value }))}>
+                  <option value="">انتخاب رنگ</option>
+                  {variants.map((variant) => <option key={variant.id} value={variant.id}>{variant.name || 'بدون نام'}{variant.color_number ? ` - ${variant.color_number}` : ''}</option>)}
+                </select>
+              </div>
+            ) : <p className="text-xs text-rose-600">این محصول رنگ فعال ندارد؛ ابتدا یک رنگ را در مدیریت محصولات فعال کنید.</p>
+          ) : null}
           <div>
             <label className={labelCls}>تعداد درخواستی</label>
             <input

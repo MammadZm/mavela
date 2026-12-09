@@ -7,6 +7,7 @@ import { useAction } from '@/lib/useAction';
 import { formatDateTime, formatNumber, formatPrice, localInputToIso, parseNumber } from '@/lib/format';
 import type { DiscountCode } from '@/lib/types';
 import { Modal } from '@/components/admin/Modal';
+import JalaliDatePicker from '@/components/admin/JalaliDatePicker';
 import {
   Badge, Card, ErrorBox, Loading, PageTitle,
   btnDanger, btnGhost, btnPrimary, btnSecondary, inputCls, labelCls, tableCls, tdCls, thCls,
@@ -35,10 +36,14 @@ const emptyForm: Form = {
 /** ISO را به مقدار قابل‌قبول برای input از نوع datetime-local (به وقت محلی مرورگر) تبدیل می‌کند */
 function isoToLocalInput(iso: string | null): string {
   if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
 }
 
 export default function AdminDiscountsPage() {
@@ -307,12 +312,12 @@ export default function AdminDiscountsPage() {
           </div>
           <div>
             <label className={labelCls}>تاریخ انقضا (اختیاری)</label>
-            <input
+            <JalaliDatePicker
               className={inputCls}
-              type="datetime-local"
-              dir="ltr"
               value={form.expires_at}
-              onChange={(e) => setForm((f) => ({ ...f, expires_at: e.target.value }))}
+              withTime
+              placeholder="تاریخ و ساعت شمسی"
+              onChange={(value) => setForm((f) => ({ ...f, expires_at: value }))}
             />
           </div>
           {!isNew && (

@@ -4,7 +4,8 @@ import React from 'react';
 import { api } from '@/lib/api';
 import { useData } from '@/lib/useData';
 import { useAction } from '@/lib/useAction';
-import { formatDateTime, formatPrice, isSafeUrl } from '@/lib/format';
+import { formatDateTime, formatPrice } from '@/lib/format';
+import ReceiptViewerButton from '@/components/ReceiptViewerButton';
 import type { CardPayment } from '@/lib/types';
 import {
   Card, ErrorBox, Loading,
@@ -58,18 +59,7 @@ export default function PendingCardPayments() {
                   <td className={tdCls}>{formatPrice(p.amount)}</td>
                   <td className={tdCls} dir="ltr">{p.tracking_code ?? '—'}</td>
                   <td className={tdCls}>
-                    {isSafeUrl(p.receipt_image_url) ? (
-                      <a
-                        href={p.receipt_image_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-indigo-600 hover:underline"
-                      >
-                        مشاهدهٔ رسید
-                      </a>
-                    ) : (
-                      '—'
-                    )}
+                    <ReceiptViewerButton url={p.receipt_image_url} />
                   </td>
                   <td className={tdCls}>{formatDateTime(p.created_at)}</td>
                   <td className={tdCls}>

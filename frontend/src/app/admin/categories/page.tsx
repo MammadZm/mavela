@@ -94,7 +94,7 @@ export default function AdminCategoriesPage() {
             <thead>
               <tr>
                 <th className={thCls}>نام</th>
-                <th className={thCls}>slug</th>
+                <th className={thCls}>شناسه آدرس (Slug)</th>
                 <th className={thCls}>والد</th>
                 <th className={thCls}>عملیات</th>
               </tr>
@@ -141,7 +141,7 @@ export default function AdminCategoriesPage() {
             />
           </div>
           <div>
-            <label className={labelCls}>slug</label>
+            <label className={labelCls}>شناسه آدرس (Slug)</label>
             <input
               className={inputCls}
               dir="ltr"
@@ -152,6 +152,10 @@ export default function AdminCategoriesPage() {
                 setForm((f) => ({ ...f, slug: e.target.value }));
               }}
             />
+            <p className="mt-1 text-xs leading-6 text-slate-500">
+              این مقدار برای ساخت آدرس اینترنتی دسته استفاده می‌شود، نه نام نمایشی آن.
+              هنگام وارد کردن نام دسته، به‌صورت خودکار ساخته می‌شود و در صورت نیاز قابل ویرایش است.
+            </p>
           </div>
           <div>
             <label className={labelCls}>دسته‌بندی والد</label>

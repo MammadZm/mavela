@@ -1,6 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
+import DatePicker from 'react-multi-date-picker';
+import DateObject from 'react-date-object';
+import persian from 'react-date-object/calendars/persian';
+import persian_fa from 'react-date-object/locales/persian_fa';
+import gregorian from 'react-date-object/calendars/gregorian';
+import gregorian_en from 'react-date-object/locales/gregorian_en';
 import {
   Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
@@ -21,15 +27,42 @@ const PERIOD_LABEL: Record<Period, string> = {
   yearly: 'سالانه',
 };
 
-function toIsoDate(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+function latinDigits(value: string): string {
+  return value.replace(/[۰-۹٠-٩]/g, (digit) => {
+    const fa = '۰۱۲۳۴۵۶۷۸۹';
+    const ar = '٠١٢٣٤٥٦٧٨٩';
+    const index = fa.indexOf(digit);
+    return String(index >= 0 ? index : ar.indexOf(digit));
+  });
 }
 
-function addDays(iso: string, n: number): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  const date = new Date(y, m - 1, d + n);
-  return toIsoDate(date);
+function tehranToday(): string {
+  const parts = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', {
+    timeZone: 'Asia/Tehran',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}-${get('month').padStart(2, '0')}-${get('day').padStart(2, '0')}`;
+}
+
+function jalaliToGregorian(value: string): string {
+  const date = new DateObject({
+    date: latinDigits(value),
+    format: 'YYYY-MM-DD',
+    calendar: persian,
+    locale: persian_fa,
+  });
+
+  return date
+    .convert(gregorian, gregorian_en)
+    .format('YYYY-MM-DD');
+}
+
+function jalaliYearNow(): number {
+  return Number(tehranToday().split('-')[0]);
 }
 
 interface Query {
@@ -40,45 +73,79 @@ interface Query {
 }
 
 export default function AdminReportsPage() {
-  const today = new Date();
+  const today = tehranToday();
+  const todayDate = new DateObject({
+    date: today,
+    format: 'YYYY-MM-DD',
+    calendar: persian,
+    locale: persian_fa,
+  });
+  const startDate = new DateObject({
+    date: today,
+    format: 'YYYY-MM-DD',
+    calendar: persian,
+    locale: persian_fa,
+  }).subtract(29, 'days');
+  const initialStart = startDate.format('YYYY-MM-DD');
+  const initialEnd = todayDate.format('YYYY-MM-DD');
+  const currentYear = jalaliYearNow();
+
   const [period, setPeriod] = useState<Period>('daily');
-  const [start, setStart] = useState(toIsoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29)));
-  const [end, setEnd] = useState(toIsoDate(today));
-  const [year, setYear] = useState(String(today.getFullYear()));
+  const [start, setStart] = useState(latinDigits(initialStart));
+  const [end, setEnd] = useState(latinDigits(initialEnd));
+  const [year, setYear] = useState(String(currentYear));
   const [applied, setApplied] = useState<Query>({
     period: 'daily',
-    start: toIsoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29)),
-    end: toIsoDate(today),
-    year: today.getFullYear(),
+    start: latinDigits(initialStart),
+    end: latinDigits(initialEnd),
+    year: currentYear,
   });
   const [formError, setFormError] = useState<string | null>(null);
 
   const { data, error, loading } = useData<SalesRow[]>(() => {
     if (applied.period === 'daily') {
-      // بک‌اند با شرط created_at <= end_date روز پایانی را حذف می‌کند؛
-      // پس یک روز به انتها اضافه می‌کنیم تا روز انتخاب‌شده هم بیاید
       return api<SalesRow[]>('/reports/sales/daily', {
-        query: { start_date: applied.start, end_date: addDays(applied.end, 1) },
+        query: {
+          start_date: jalaliToGregorian(applied.start),
+          end_date: jalaliToGregorian(applied.end),
+        },
       });
     }
+
     if (applied.period === 'monthly') {
-      return api<SalesRow[]>('/reports/sales/monthly', { query: { year: applied.year } });
+      return api<SalesRow[]>('/reports/sales/monthly', {
+        query: { year: applied.year },
+      });
     }
+
     return api<SalesRow[]>('/reports/sales/yearly');
   }, [applied]);
 
   const apply = (e: React.FormEvent) => {
     e.preventDefault();
+
     if (period === 'daily') {
-      if (!start || !end) return setFormError('بازهٔ تاریخ را کامل وارد کنید');
-      if (start > end) return setFormError('تاریخ شروع نباید بعد از تاریخ پایان باشد');
+      if (!start || !end) {
+        return setFormError('بازهٔ تاریخ را کامل وارد کنید');
+      }
+
+      if (jalaliToGregorian(start) > jalaliToGregorian(end)) {
+        return setFormError('تاریخ شروع نباید بعد از تاریخ پایان باشد');
+      }
     }
-    const y = Number(year);
-    if (period === 'monthly' && (!Number.isInteger(y) || y < 2000 || y > 2100)) {
-      return setFormError('سال میلادی نامعتبر است');
+
+    const y = Number(latinDigits(year));
+    if (period === 'monthly' && (!Number.isInteger(y) || y < 1200 || y > 1600)) {
+      return setFormError('سال شمسی نامعتبر است');
     }
+
     setFormError(null);
-    setApplied({ period, start, end, year: y || today.getFullYear() });
+    setApplied({
+      period,
+      start,
+      end,
+      year: y || currentYear,
+    });
   };
 
   const rows = data ?? [];
@@ -88,7 +155,10 @@ export default function AdminReportsPage() {
 
   return (
     <div>
-      <PageTitle title="گزارش فروش" subtitle="فروش سفارش‌های پرداخت‌شده بر اساس تقویم میلادی" />
+      <PageTitle
+        title="گزارش فروش"
+        subtitle="فروش سفارش‌های پرداخت‌شده بر اساس تقویم شمسی و ساعت تهران"
+      />
 
       <form onSubmit={apply} className="mb-4 flex flex-wrap items-end gap-3">
         <div>
@@ -107,25 +177,46 @@ export default function AdminReportsPage() {
         {period === 'daily' && (
           <>
             <div>
-              <label className={labelCls}>از تاریخ</label>
-              <input type="date" dir="ltr" className={inputCls} value={start} onChange={(e) => setStart(e.target.value)} />
+              <label className={labelCls}>از تاریخ شمسی</label>
+              <DatePicker
+                value={start}
+                onChange={(date) => {
+                  if (date) setStart(latinDigits(date.format('YYYY-MM-DD')));
+                }}
+                calendar={persian}
+                locale={persian_fa}
+                format="YYYY-MM-DD"
+                inputClass={inputCls}
+                calendarPosition="bottom-right"
+              />
             </div>
+
             <div>
-              <label className={labelCls}>تا تاریخ</label>
-              <input type="date" dir="ltr" className={inputCls} value={end} onChange={(e) => setEnd(e.target.value)} />
+              <label className={labelCls}>تا تاریخ شمسی</label>
+              <DatePicker
+                value={end}
+                onChange={(date) => {
+                  if (date) setEnd(latinDigits(date.format('YYYY-MM-DD')));
+                }}
+                calendar={persian}
+                locale={persian_fa}
+                format="YYYY-MM-DD"
+                inputClass={inputCls}
+                calendarPosition="bottom-right"
+              />
             </div>
           </>
         )}
 
         {period === 'monthly' && (
           <div>
-            <label className={labelCls}>سال (میلادی)</label>
+            <label className={labelCls}>سال شمسی</label>
             <input
               dir="ltr"
               inputMode="numeric"
               className={inputCls}
               value={year}
-              onChange={(e) => setYear(e.target.value)}
+              onChange={(e) => setYear(latinDigits(e.target.value))}
             />
           </div>
         )}
@@ -175,7 +266,7 @@ export default function AdminReportsPage() {
               <table className={tableCls}>
                 <thead>
                   <tr>
-                    <th className={thCls}>دوره</th>
+                    <th className={thCls}>دوره شمسی</th>
                     <th className={thCls}>تعداد سفارش</th>
                     <th className={thCls}>جمع فروش</th>
                   </tr>

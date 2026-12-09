@@ -108,10 +108,21 @@ export const slugify = (s: string): string =>
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
 
-/** مقدار input از نوع datetime-local را به ISO تبدیل می‌کند */
+/** تاریخ امروز در تقویم میلادی و ساعت تهران؛ برای ارسال به API */
+export function todayGregorianTehran(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Tehran",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+/** مقدار تاریخ/ساعت محلی تهران را به ISO تبدیل می‌کند (بدون وابستگی به منطقه زمانی مرورگر). */
 export function localInputToIso(value: string): string | null {
   if (!value) return null;
-  const d = new Date(value);
+  const normalized = value.length === 16 ? `${value}:00` : value;
+  const d = new Date(`${normalized}+03:30`);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 

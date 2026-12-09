@@ -1,9 +1,17 @@
 import type { Metadata } from "next";
+import localFont from "next/font/local";
 import "./globals.css";
+import Footer from "@/components/Footer";
+
+const vazirmatn = localFont({
+  src: "../../public/fonts/vazirmatn-variable.woff2",
+  display: "swap",
+  weight: "100 900",
+});
 
 export const metadata: Metadata = {
-  title: "فروشگاه",
-  description: "زیرساخت فروشگاه آنلاین",
+  title: "ماوِلا فراتر از زیبایی",
+  description: "فروشگاه اینترنتی ماولا",
 };
 
 export default function RootLayout({
@@ -13,7 +21,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="fa" dir="rtl">
-      <body>{children}</body>
+      <body className={vazirmatn.className}>
+        {children}
+        <Footer />
+      </body>
     </html>
   );
 }

@@ -16,7 +16,14 @@ interface DashboardData {
 }
 
 export default function AdminDashboardPage() {
-  const year = new Date().getFullYear();
+  const yearPart = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', {
+    timeZone: 'Asia/Tehran',
+    year: 'numeric',
+  })
+    .formatToParts(new Date())
+    .find((part) => part.type === 'year')?.value;
+
+  const year = Number(yearPart);
 
   const { data, error, loading } = useData<DashboardData>(async () => {
     const [lowStock, outOfStock, pending, monthly] = await Promise.all([
@@ -44,7 +51,7 @@ export default function AdminDashboardPage() {
         <StatCard title="محصولات تمام‌شده" value={formatNumber(data.outOfStock.length)} />
         <StatCard title="پرداخت‌های در انتظار بررسی" value={formatNumber(data.pending.length)} />
         <StatCard
-          title={`فروش امسال (میلادی ${year})`}
+          title={`فروش امسال (شمسی ${year})`}
           value={formatPrice(totalSales)}
           subtitle={`${formatNumber(totalOrders)} سفارش پرداخت‌شده`}
         />
