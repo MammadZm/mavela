@@ -48,7 +48,11 @@ async def update_discount_code(
     _: object = Depends(get_current_admin),
 ):
     """فعال/غیرفعال‌کردن یا ویرایش محدودیت‌های کد تخفیف (فقط ادمین)."""
-    result = await db.execute(select(DiscountCode).where(DiscountCode.id == discount_id))
+    result = await db.execute(
+        select(DiscountCode)
+        .where(DiscountCode.id == discount_id)
+        .with_for_update()
+    )
     discount = result.scalar_one_or_none()
     if discount is None:
         raise HTTPException(status_code=404, detail="کد تخفیف یافت نشد")
@@ -68,7 +72,11 @@ async def delete_discount_code(
     _: object = Depends(get_current_admin),
 ):
     """حذف کد تخفیف (فقط ادمین)."""
-    result = await db.execute(select(DiscountCode).where(DiscountCode.id == discount_id))
+    result = await db.execute(
+        select(DiscountCode)
+        .where(DiscountCode.id == discount_id)
+        .with_for_update()
+    )
     discount = result.scalar_one_or_none()
     if discount is None:
         raise HTTPException(status_code=404, detail="کد تخفیف یافت نشد")

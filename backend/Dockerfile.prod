@@ -4,20 +4,42 @@ WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    UVICORN_WORKERS=2
+    UVICORN_WORKERS=2 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc libpq-dev curl \
+# Replace Debian repositories with Liara mirrors
+RUN printf '%s\n' \
+    'Types: deb' \
+    'URIs: http://linux-mirror.liara.ir/repository/debian/' \
+    'Suites: trixie trixie-updates' \
+    'Components: main' \
+    'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
+    '' \
+    'Types: deb' \
+    'URIs: http://linux-mirror.liara.ir/repository/debian-security/' \
+    'Suites: trixie-security' \
+    'Components: main' \
+    'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
+    > /etc/apt/sources.list.d/debian.sources \
+    && rm -f /etc/apt/sources.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+       gcc libpq-dev curl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+
+# Install Python packages through Liara PyPI mirror
+RUN pip install --no-cache-dir \
+    --index-url https://package-mirror.liara.ir/repository/pypi/simple \
+    -r requirements.txt
 
 RUN useradd --system --create-home --uid 10001 app
+
 COPY --chown=app:app . .
+
 USER app
 
 EXPOSE 8000
 
-# بدون --reload؛ چند worker؛ پشت nginx اجرا می‌شود و پورت آن بیرون منتشر نمی‌شود
 CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${UVICORN_WORKERS} --proxy-headers --forwarded-allow-ips='*'"]

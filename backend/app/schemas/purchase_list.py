@@ -8,6 +8,7 @@ from app.core.enums import PurchaseListStatus
 
 class PurchaseListCreate(BaseModel):
     product_id: uuid.UUID
+    variant_id: uuid.UUID | None = None
     requested_quantity: int = Field(gt=0)
     supplier_name: str | None = None
     supplier_contact: str | None = None
@@ -27,6 +28,10 @@ class PurchaseListRead(BaseModel):
 
     id: uuid.UUID
     product_id: uuid.UUID
+    variant_id: uuid.UUID | None = None
+    variant_name_snapshot: str | None = None
+    variant_color_code_snapshot: str | None = None
+    variant_color_number_snapshot: str | None = None
     requested_quantity: int
     supplier_name: str | None
     supplier_contact: str | None

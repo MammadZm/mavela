@@ -27,4 +27,14 @@ class Notification(Base):
     is_read: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
+    category_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("notification_categories.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    group_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
+
     user: Mapped["User"] = relationship(back_populates="notifications")
+    category: Mapped["NotificationCategory | None"] = relationship(back_populates="notifications")
+
+    @property
+    def category_name(self) -> str | None:
+        return self.category.name if self.category else None

@@ -30,13 +30,20 @@ async def get_current_user(
         user_id = payload.get("sub")
         if user_id is None:
             raise credentials_exception
-    except JWTError:
+        user_uuid = uuid.UUID(str(user_id))
+    except (JWTError, ValueError):
         raise credentials_exception
 
-    result = await db.execute(select(User).where(User.id == uuid.UUID(user_id)))
+    result = await db.execute(select(User).where(User.id == user_uuid))
     user = result.scalar_one_or_none()
     if user is None or not user.is_active:
         raise credentials_exception
+
+    # توکن‌های صادرشده پیش از آخرین تغییر رمز دیگر معتبر نیستند
+    if user.password_changed_at is not None:
+        issued_at = payload.get("iat")
+        if not isinstance(issued_at, (int, float)) or issued_at < int(user.password_changed_at.timestamp()):
+            raise credentials_exception
     return user
 
 
